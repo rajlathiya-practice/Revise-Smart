@@ -1,0 +1,1782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ReviseSmart — AI-Powered Revision Planner</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        primary: '#4F46E5',
+        'primary-light': '#818CF8',
+        'primary-dark': '#3730A3',
+        accent: '#22C55E',
+        'accent-light': '#86EFAC',
+        surface: '#F9FAFB',
+        danger: '#EF4444',
+        warning: '#F59E0B',
+      },
+      fontFamily: {
+        display: ['Space Grotesk', 'sans-serif'],
+        body: ['Plus Jakarta Sans', 'sans-serif'],
+      },
+      borderRadius: { 'card': '16px' },
+    }
+  }
+}
+</script>
+<style>
+:root {
+  --primary: #4F46E5;
+  --primary-light: #818CF8;
+  --accent: #22C55E;
+  --surface: #F9FAFB;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.06);
+  --shadow-lg: 0 8px 24px rgba(0,0,0,0.08);
+}
+* { box-sizing: border-box; }
+body { font-family: 'Plus Jakarta Sans', sans-serif; }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 3px; }
+
+/* Auth Background */
+.auth-bg {
+  position: fixed; inset: 0;
+  background: linear-gradient(145deg, #EEF2FF 0%, #F9FAFB 40%, #ECFDF5 100%);
+  overflow: hidden;
+}
+.auth-blob {
+  position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.45;
+}
+.blob-1 { width: 500px; height: 500px; background: #C7D2FE; top: -10%; left: -5%; animation: blobFloat 10s ease-in-out infinite; }
+.blob-2 { width: 400px; height: 400px; background: #BBF7D0; bottom: -10%; right: -5%; animation: blobFloat 12s ease-in-out infinite reverse; }
+.blob-3 { width: 300px; height: 300px; background: #DDD6FE; top: 50%; left: 60%; animation: blobFloat 8s ease-in-out infinite 2s; }
+
+@keyframes blobFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(30px, -20px) scale(1.05); }
+  66% { transform: translate(-20px, 20px) scale(0.95); }
+}
+
+/* View Transitions */
+.view { display: none; }
+.view.active { display: block; animation: viewIn 0.35s ease forwards; }
+@keyframes viewIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Flashcard Flip */
+.flashcard-container { perspective: 1200px; }
+.flashcard-inner {
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  transform-style: preserve-3d;
+  position: relative;
+}
+.flashcard-inner.flipped { transform: rotateY(180deg); }
+.flashcard-front, .flashcard-back {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 16px; padding: 2rem;
+}
+.flashcard-back { transform: rotateY(180deg); }
+
+/* Sidebar */
+#sidebar {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 40;
+}
+#sidebarOverlay {
+  transition: opacity 0.3s ease;
+  z-index: 35;
+}
+
+/* Notification Panel */
+#notifPanel {
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.35s ease;
+  transform: translateY(20px) scale(0.95); opacity: 0; pointer-events: none;
+}
+#notifPanel.open {
+  transform: translateY(0) scale(1); opacity: 1; pointer-events: auto;
+}
+
+/* Toast */
+.toast {
+  animation: toastIn 0.4s ease forwards;
+}
+.toast.removing {
+  animation: toastOut 0.3s ease forwards;
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes toastOut {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(100%); }
+}
+
+/* Pulse for notification bubble */
+.notif-pulse {
+  animation: pulse 2s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(79,70,229,0.4); }
+  50% { box-shadow: 0 0 0 12px rgba(79,70,229,0); }
+}
+
+/* Progress bar animation */
+.progress-fill {
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Streak fire */
+.streak-fire { animation: fireGlow 1.5s ease-in-out infinite alternate; }
+@keyframes fireGlow {
+  from { filter: drop-shadow(0 0 4px rgba(245,158,11,0.4)); }
+  to { filter: drop-shadow(0 0 10px rgba(245,158,11,0.8)); }
+}
+
+/* Card hover */
+.hover-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Calendar day highlight */
+.cal-highlight {
+  background: var(--primary);
+  color: white;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.cal-highlight-accent {
+  background: var(--accent);
+  color: white;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+/* Quiz option */
+.quiz-opt {
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+.quiz-opt:hover:not(.disabled) {
+  border-color: var(--primary);
+  background: #EEF2FF;
+}
+.quiz-opt.correct {
+  border-color: var(--accent) !important;
+  background: #F0FDF4 !important;
+}
+.quiz-opt.wrong {
+  border-color: #EF4444 !important;
+  background: #FEF2F2 !important;
+}
+
+/* Badge */
+.badge-earned { opacity: 1; }
+.badge-locked { opacity: 0.35; filter: grayscale(1); }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body class="bg-surface text-gray-900 antialiased">
+
+<!-- ========== AUTH SCREEN ========== -->
+<div id="authScreen" class="auth-bg flex items-center justify-center min-h-screen p-4">
+  <div class="auth-blob blob-1"></div>
+  <div class="auth-blob blob-2"></div>
+  <div class="auth-blob blob-3"></div>
+
+  <div class="relative bg-white rounded-card shadow-lg w-full max-w-md p-8 md:p-10">
+    <!-- Logo -->
+    <div class="flex items-center gap-3 mb-8">
+      <div class="w-10 h-10 bg-primary rounded-xl flex items-center justify-center">
+        <i class="fa-solid fa-bolt text-white text-lg"></i>
+      </div>
+      <span class="font-display font-bold text-xl tracking-tight">ReviseSmart</span>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex gap-1 bg-gray-100 rounded-xl p-1 mb-8">
+      <button id="loginTab" onclick="switchAuthTab('login')" class="flex-1 py-2.5 text-sm font-semibold rounded-lg bg-white shadow-sm text-primary transition-all">Log In</button>
+      <button id="signupTab" onclick="switchAuthTab('signup')" class="flex-1 py-2.5 text-sm font-semibold rounded-lg text-gray-500 transition-all hover:text-gray-700">Sign Up</button>
+    </div>
+
+    <!-- Login Form -->
+    <form id="loginForm" onsubmit="handleAuth(event)" class="space-y-5">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+        <input type="email" value="alex@student.com" required class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" placeholder="you@student.com">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
+        <input type="password" value="password123" required class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" placeholder="Enter your password">
+      </div>
+      <div class="flex items-center justify-between text-sm">
+        <label class="flex items-center gap-2 text-gray-600 cursor-pointer">
+          <input type="checkbox" checked class="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary">
+          Remember me
+        </label>
+        <a href="#" class="text-primary font-medium hover:underline" onclick="event.preventDefault()">Forgot password?</a>
+      </div>
+      <button type="submit" class="w-full py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition-colors shadow-md shadow-primary/20">
+        Log In
+      </button>
+    </form>
+
+    <!-- Signup Form (hidden) -->
+    <form id="signupForm" onsubmit="handleAuth(event)" class="space-y-5 hidden">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5">Full Name</label>
+        <input type="text" required class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" placeholder="Alex Johnson">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+        <input type="email" required class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" placeholder="you@student.com">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
+        <input type="password" required class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all" placeholder="Create a password">
+      </div>
+      <button type="submit" class="w-full py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition-colors shadow-md shadow-primary/20">
+        Create Account
+      </button>
+    </form>
+
+    <p class="text-center text-sm text-gray-400 mt-6">Designed for smarter studying</p>
+  </div>
+</div>
+
+<!-- ========== APP CONTAINER ========== -->
+<div id="appContainer" class="hidden min-h-screen flex">
+
+  <!-- Sidebar Overlay (mobile) -->
+  <div id="sidebarOverlay" class="hidden fixed inset-0 bg-black/30 backdrop-blur-sm" onclick="toggleSidebar()"></div>
+
+  <!-- Sidebar -->
+  <aside id="sidebar" class="fixed md:sticky top-0 left-0 h-screen w-64 bg-white border-r border-gray-100 flex flex-col -translate-x-full md:translate-x-0 shrink-0">
+    <!-- Logo -->
+    <div class="flex items-center gap-3 px-6 py-5 border-b border-gray-50">
+      <div class="w-9 h-9 bg-primary rounded-xl flex items-center justify-center">
+        <i class="fa-solid fa-bolt text-white"></i>
+      </div>
+      <span class="font-display font-bold text-lg tracking-tight">ReviseSmart</span>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto" role="navigation" aria-label="Main navigation">
+      <button onclick="navigate('dashboard')" data-nav="dashboard" class="nav-item active w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-all text-primary bg-primary/5">
+        <i class="fa-solid fa-house w-5 text-center"></i> Dashboard
+      </button>
+      <button onclick="navigate('planner')" data-nav="planner" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-all text-gray-600 hover:bg-gray-50">
+        <i class="fa-solid fa-calendar-days w-5 text-center"></i> Planner
+      </button>
+      <button onclick="navigate('deadlines')" data-nav="deadlines" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-all text-gray-600 hover:bg-gray-50">
+        <i class="fa-solid fa-clock w-5 text-center"></i> Deadlines
+      </button>
+      <button onclick="navigate('progress')" data-nav="progress" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-all text-gray-600 hover:bg-gray-50">
+        <i class="fa-solid fa-chart-line w-5 text-center"></i> Progress
+      </button>
+      <button onclick="navigate('flashcards')" data-nav="flashcards" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-all text-gray-600 hover:bg-gray-50">
+        <i class="fa-solid fa-clone w-5 text-center"></i> Flashcards
+      </button>
+      <button onclick="navigate('quiz')" data-nav="quiz" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-all text-gray-600 hover:bg-gray-50">
+        <i class="fa-solid fa-brain w-5 text-center"></i> Quiz Mode
+      </button>
+      <div class="my-3 border-t border-gray-100"></div>
+      <button onclick="navigate('settings')" data-nav="settings" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-all text-gray-600 hover:bg-gray-50">
+        <i class="fa-solid fa-gear w-5 text-center"></i> Settings
+      </button>
+    </nav>
+
+    <!-- User info -->
+    <div class="px-4 py-4 border-t border-gray-50">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-primary-light flex items-center justify-center text-white font-bold text-sm">A</div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold truncate" id="sidebarUserName">Alex</p>
+          <p class="text-xs text-gray-400">Level <span id="sidebarLevel">8</span></p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 min-w-0">
+    <!-- Top Bar -->
+    <header class="sticky top-0 z-20 bg-white/80 backdrop-blur-md border-b border-gray-100 px-4 md:px-8 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <button onclick="toggleSidebar()" class="md:hidden w-9 h-9 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors" aria-label="Toggle menu">
+          <i class="fa-solid fa-bars text-gray-600"></i>
+        </button>
+        <div>
+          <h1 class="text-lg md:text-xl font-display font-bold" id="topGreeting">Welcome back, Alex</h1>
+          <p class="text-xs text-gray-400" id="topDate"></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <!-- XP Badge -->
+        <div class="hidden sm:flex items-center gap-2 bg-primary/5 px-3 py-1.5 rounded-full">
+          <i class="fa-solid fa-star text-warning text-xs"></i>
+          <span class="text-xs font-semibold text-primary" id="topXP">2,450 XP</span>
+        </div>
+        <!-- Streak -->
+        <div class="hidden sm:flex items-center gap-2 bg-orange-50 px-3 py-1.5 rounded-full">
+          <i class="fa-solid fa-fire text-warning text-xs streak-fire"></i>
+          <span class="text-xs font-semibold text-orange-600" id="topStreak">12 days</span>
+        </div>
+        <!-- Notif bell -->
+        <button onclick="toggleNotifPanel()" class="relative w-9 h-9 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors" aria-label="Notifications">
+          <i class="fa-solid fa-bell text-gray-500"></i>
+          <span class="absolute top-1 right-1 w-2.5 h-2.5 bg-danger rounded-full border-2 border-white"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Content Area -->
+    <div class="p-4 md:p-8 max-w-7xl mx-auto">
+
+      <!-- ===== DASHBOARD VIEW ===== -->
+      <div id="dashboardView" class="view active">
+        <!-- Stats Row -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" id="statsRow"></div>
+
+        <!-- Smart Suggestion Banner -->
+        <div id="smartBanner" class="mb-6 bg-gradient-to-r from-primary to-primary-light text-white rounded-card p-5 flex items-start gap-4 hover-lift cursor-pointer" onclick="navigate('flashcards')">
+          <div class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+            <i class="fa-solid fa-lightbulb"></i>
+          </div>
+          <div>
+            <p class="font-semibold text-sm mb-1">Smart Suggestion</p>
+            <p class="text-sm text-white/85" id="smartSuggestionText">Loading...</p>
+          </div>
+          <i class="fa-solid fa-arrow-right ml-auto shrink-0 mt-1 opacity-60"></i>
+        </div>
+
+        <!-- Tasks + Deadlines Row -->
+        <div class="grid lg:grid-cols-5 gap-6 mb-6">
+          <div class="lg:col-span-3 bg-white rounded-card shadow-sm border border-gray-100 p-5">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="font-display font-bold text-base">Today's Tasks</h2>
+              <span class="text-xs text-gray-400" id="taskCounter">0/0 done</span>
+            </div>
+            <div id="tasksList" class="space-y-2"></div>
+          </div>
+          <div class="lg:col-span-2 bg-white rounded-card shadow-sm border border-gray-100 p-5">
+            <h2 class="font-display font-bold text-base mb-4">Upcoming Deadlines</h2>
+            <div id="deadlinesMini" class="space-y-3"></div>
+          </div>
+        </div>
+
+        <!-- Chart + Quick Actions Row -->
+        <div class="grid lg:grid-cols-5 gap-6 mb-6">
+          <div class="lg:col-span-3 bg-white rounded-card shadow-sm border border-gray-100 p-5">
+            <h2 class="font-display font-bold text-base mb-4">Weekly Study Consistency</h2>
+            <div class="h-52"><canvas id="weeklyChart"></canvas></div>
+          </div>
+          <div class="lg:col-span-2 space-y-4">
+            <h2 class="font-display font-bold text-base">Quick Actions</h2>
+            <button onclick="navigate('flashcards')" class="w-full bg-white rounded-card shadow-sm border border-gray-100 p-4 flex items-center gap-4 hover-lift text-left">
+              <div class="w-11 h-11 bg-purple-100 rounded-xl flex items-center justify-center"><i class="fa-solid fa-clone text-purple-600"></i></div>
+              <div><p class="font-semibold text-sm">Flashcards</p><p class="text-xs text-gray-400">Review with active recall</p></div>
+            </button>
+            <button onclick="navigate('quiz')" class="w-full bg-white rounded-card shadow-sm border border-gray-100 p-4 flex items-center gap-4 hover-lift text-left">
+              <div class="w-11 h-11 bg-blue-100 rounded-xl flex items-center justify-center"><i class="fa-solid fa-brain text-blue-600"></i></div>
+              <div><p class="font-semibold text-sm">Quick Quiz</p><p class="text-xs text-gray-400">Test your knowledge</p></div>
+            </button>
+            <button onclick="navigate('progress')" class="w-full bg-white rounded-card shadow-sm border border-gray-100 p-4 flex items-center gap-4 hover-lift text-left">
+              <div class="w-11 h-11 bg-green-100 rounded-xl flex items-center justify-center"><i class="fa-solid fa-chart-pie text-green-600"></i></div>
+              <div><p class="font-semibold text-sm">Progress Summary</p><p class="text-xs text-gray-400">View your stats</p></div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Badges Row -->
+        <div class="bg-white rounded-card shadow-sm border border-gray-100 p-5">
+          <h2 class="font-display font-bold text-base mb-4">Badges</h2>
+          <div id="badgesRow" class="flex flex-wrap gap-3"></div>
+        </div>
+      </div>
+
+      <!-- ===== PLANNER VIEW ===== -->
+      <div id="plannerView" class="view">
+        <h2 class="font-display font-bold text-2xl mb-2">Smart Revision Planner</h2>
+        <p class="text-sm text-gray-500 mb-6">Enter your subject details and let spaced repetition do the rest.</p>
+
+        <div class="bg-white rounded-card shadow-sm border border-gray-100 p-6 mb-6">
+          <div class="grid sm:grid-cols-3 gap-4 mb-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5">Subject</label>
+              <select id="plannerSubject" class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+                <option value="">Choose subject</option>
+                <option value="Chemistry">Chemistry</option>
+                <option value="Mathematics">Mathematics</option>
+                <option value="Physics">Physics</option>
+                <option value="Biology">Biology</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5">Exam Date</label>
+              <input type="date" id="plannerDate" class="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5">Difficulty</label>
+              <div class="flex gap-2">
+                <label class="flex-1 cursor-pointer"><input type="radio" name="diff" value="easy" class="sr-only peer"><div class="py-3 text-center text-sm font-medium rounded-xl border border-gray-200 peer-checked:border-accent peer-checked:bg-green-50 peer-checked:text-accent transition-all hover:bg-gray-50">Easy</div></label>
+                <label class="flex-1 cursor-pointer"><input type="radio" name="diff" value="medium" class="sr-only peer" checked><div class="py-3 text-center text-sm font-medium rounded-xl border border-gray-200 peer-checked:border-warning peer-checked:bg-yellow-50 peer-checked:text-warning transition-all hover:bg-gray-50">Medium</div></label>
+                <label class="flex-1 cursor-pointer"><input type="radio" name="diff" value="hard" class="sr-only peer"><div class="py-3 text-center text-sm font-medium rounded-xl border border-gray-200 peer-checked:border-danger peer-checked:bg-red-50 peer-checked:text-danger transition-all hover:bg-gray-50">Hard</div></label>
+              </div>
+            </div>
+          </div>
+          <button onclick="generateSchedule()" class="px-6 py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition-colors shadow-md shadow-primary/20 text-sm">
+            <i class="fa-solid fa-wand-magic-sparkles mr-2"></i>Generate Schedule
+          </button>
+        </div>
+
+        <!-- View toggle -->
+        <div id="scheduleOutput" class="hidden">
+          <div class="flex items-center gap-3 mb-4">
+            <h3 class="font-display font-bold text-lg" id="scheduleTitle"></h3>
+            <div class="flex bg-gray-100 rounded-lg p-0.5 ml-auto">
+              <button onclick="switchScheduleView('list')" id="listViewBtn" class="px-3 py-1.5 text-xs font-medium rounded-md bg-white shadow-sm text-primary">List</button>
+              <button onclick="switchScheduleView('calendar')" id="calViewBtn" class="px-3 py-1.5 text-xs font-medium rounded-md text-gray-500 hover:text-gray-700">Calendar</button>
+            </div>
+          </div>
+          <div id="scheduleListView" class="space-y-3"></div>
+          <div id="scheduleCalView" class="hidden bg-white rounded-card shadow-sm border border-gray-100 p-5">
+            <div class="flex items-center justify-between mb-4">
+              <button onclick="changeCalMonth(-1)" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100"><i class="fa-solid fa-chevron-left text-xs text-gray-500"></i></button>
+              <span class="font-semibold text-sm" id="calMonthLabel"></span>
+              <button onclick="changeCalMonth(1)" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100"><i class="fa-solid fa-chevron-right text-xs text-gray-500"></i></button>
+            </div>
+            <div class="grid grid-cols-7 gap-1 text-center mb-2">
+              <div class="text-xs font-medium text-gray-400 py-1">Mon</div>
+              <div class="text-xs font-medium text-gray-400 py-1">Tue</div>
+              <div class="text-xs font-medium text-gray-400 py-1">Wed</div>
+              <div class="text-xs font-medium text-gray-400 py-1">Thu</div>
+              <div class="text-xs font-medium text-gray-400 py-1">Fri</div>
+              <div class="text-xs font-medium text-gray-400 py-1">Sat</div>
+              <div class="text-xs font-medium text-gray-400 py-1">Sun</div>
+            </div>
+            <div id="calGrid" class="grid grid-cols-7 gap-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== DEADLINES VIEW ===== -->
+      <div id="deadlinesView" class="view">
+        <h2 class="font-display font-bold text-2xl mb-2">Deadline Tracker</h2>
+        <p class="text-sm text-gray-500 mb-6">Keep track of all your upcoming exams and submissions.</p>
+        <div id="deadlinesFull" class="grid sm:grid-cols-2 gap-4"></div>
+      </div>
+
+      <!-- ===== PROGRESS VIEW ===== -->
+      <div id="progressView" class="view">
+        <h2 class="font-display font-bold text-2xl mb-2">Progress Tracking</h2>
+        <p class="text-sm text-gray-500 mb-6">Monitor your study journey and consistency.</p>
+
+        <!-- Streak -->
+        <div class="bg-gradient-to-r from-orange-500 to-amber-400 rounded-card p-5 text-white mb-6 flex items-center gap-4">
+          <div class="text-4xl streak-fire"><i class="fa-solid fa-fire"></i></div>
+          <div>
+            <p class="text-3xl font-display font-bold" id="progressStreak">12</p>
+            <p class="text-sm text-white/80">Day Streak — Keep going!</p>
+          </div>
+          <div class="ml-auto text-right">
+            <p class="text-2xl font-display font-bold" id="progressXP">2,450</p>
+            <p class="text-sm text-white/80">Total XP</p>
+          </div>
+        </div>
+
+        <!-- Subject Progress Bars -->
+        <div class="bg-white rounded-card shadow-sm border border-gray-100 p-5 mb-6">
+          <h3 class="font-display font-bold text-base mb-4">Subject Progress</h3>
+          <div id="subjectProgress" class="space-y-4"></div>
+        </div>
+
+        <!-- Charts -->
+        <div class="grid lg:grid-cols-2 gap-6 mb-6">
+          <div class="bg-white rounded-card shadow-sm border border-gray-100 p-5">
+            <h3 class="font-display font-bold text-base mb-4">Study Consistency (Last 4 Weeks)</h3>
+            <div class="h-56"><canvas id="consistencyChart"></canvas></div>
+          </div>
+          <div class="bg-white rounded-card shadow-sm border border-gray-100 p-5">
+            <h3 class="font-display font-bold text-base mb-4">Overall Completion</h3>
+            <div class="h-56 flex items-center justify-center"><canvas id="completionChart"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Streak Calendar -->
+        <div class="bg-white rounded-card shadow-sm border border-gray-100 p-5">
+          <h3 class="font-display font-bold text-base mb-4">Study Streak Calendar</h3>
+          <div id="streakCalendar" class="flex flex-wrap gap-1"></div>
+        </div>
+      </div>
+
+      <!-- ===== FLASHCARDS VIEW ===== -->
+      <div id="flashcardsView" class="view">
+        <h2 class="font-display font-bold text-2xl mb-2">Flashcards</h2>
+        <p class="text-sm text-gray-500 mb-6">Click the card to flip. Rate difficulty to adjust revision frequency.</p>
+
+        <!-- Subject tabs -->
+        <div class="flex gap-2 mb-6 flex-wrap" id="fcSubjectTabs"></div>
+
+        <!-- Flashcard -->
+        <div class="max-w-lg mx-auto">
+          <div class="flex items-center justify-between mb-4">
+            <span class="text-sm text-gray-500" id="fcCounter">1 / 6</span>
+            <span class="text-xs font-medium px-2.5 py-1 rounded-full" id="fcStatus">New</span>
+          </div>
+
+          <div class="flashcard-container w-full h-64 md:h-72 cursor-pointer mb-6" onclick="flipCard()">
+            <div class="flashcard-inner w-full h-full" id="fcInner">
+              <div class="flashcard-front bg-white border-2 border-gray-100 shadow-md flex-col text-center">
+                <p class="text-xs text-gray-400 mb-3 font-medium uppercase tracking-wider">Term</p>
+                <p class="text-xl md:text-2xl font-display font-bold" id="fcFront"></p>
+              </div>
+              <div class="flashcard-back bg-primary text-white flex-col text-center">
+                <p class="text-xs text-white/60 mb-3 font-medium uppercase tracking-wider">Definition</p>
+                <p class="text-lg md:text-xl font-medium" id="fcBack"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Difficulty buttons -->
+          <div class="flex gap-3 justify-center mb-4" id="fcDiffBtns">
+            <button onclick="rateCard('easy')" class="flex-1 max-w-[140px] py-3 bg-green-50 text-accent font-semibold rounded-xl border border-green-200 hover:bg-green-100 transition-colors text-sm">
+              <i class="fa-solid fa-check mr-1"></i> Easy
+            </button>
+            <button onclick="rateCard('medium')" class="flex-1 max-w-[140px] py-3 bg-yellow-50 text-warning font-semibold rounded-xl border border-yellow-200 hover:bg-yellow-100 transition-colors text-sm">
+              <i class="fa-solid fa-minus mr-1"></i> Medium
+            </button>
+            <button onclick="rateCard('hard')" class="flex-1 max-w-[140px] py-3 bg-red-50 text-danger font-semibold rounded-xl border border-red-200 hover:bg-red-100 transition-colors text-sm">
+              <i class="fa-solid fa-rotate mr-1"></i> Hard
+            </button>
+          </div>
+
+          <!-- Nav arrows -->
+          <div class="flex justify-between">
+            <button onclick="prevCard()" class="w-10 h-10 rounded-xl border border-gray-200 flex items-center justify-center hover:bg-gray-50 transition-colors"><i class="fa-solid fa-chevron-left text-xs text-gray-500"></i></button>
+            <button onclick="nextCard()" class="w-10 h-10 rounded-xl border border-gray-200 flex items-center justify-center hover:bg-gray-50 transition-colors"><i class="fa-solid fa-chevron-right text-xs text-gray-500"></i></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== QUIZ VIEW ===== -->
+      <div id="quizView" class="view">
+        <div id="quizSetup">
+          <h2 class="font-display font-bold text-2xl mb-2">Active Recall Quiz</h2>
+          <p class="text-sm text-gray-500 mb-6">Test your knowledge with timed questions. Earn XP for correct answers!</p>
+          <div class="flex gap-3 flex-wrap mb-6" id="quizSubjectBtns"></div>
+          <button onclick="startQuiz()" id="startQuizBtn" class="px-6 py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition-colors shadow-md shadow-primary/20 text-sm disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+            <i class="fa-solid fa-play mr-2"></i>Start Quiz
+          </button>
+        </div>
+
+        <div id="quizActive" class="hidden max-w-2xl mx-auto">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-sm font-medium text-gray-500" id="quizProgress">Question 1 / 5</span>
+            <span class="text-sm font-semibold text-primary" id="quizScore">Score: 0</span>
+          </div>
+          <div class="w-full h-2 bg-gray-100 rounded-full mb-6 overflow-hidden">
+            <div class="h-full bg-primary rounded-full progress-fill" id="quizBar" style="width:0%"></div>
+          </div>
+          <div class="bg-white rounded-card shadow-sm border border-gray-100 p-6 mb-6">
+            <p class="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2" id="quizSubjectLabel">Chemistry</p>
+            <p class="text-lg font-semibold" id="quizQuestion"></p>
+          </div>
+          <div id="quizOptions" class="space-y-3"></div>
+          <div id="quizFeedback" class="hidden mt-4 p-4 rounded-xl text-sm font-medium"></div>
+          <button onclick="nextQuestion()" id="quizNextBtn" class="hidden mt-4 px-6 py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition-colors text-sm">
+            Next Question <i class="fa-solid fa-arrow-right ml-2"></i>
+          </button>
+        </div>
+
+        <div id="quizResult" class="hidden max-w-md mx-auto text-center">
+          <div class="bg-white rounded-card shadow-sm border border-gray-100 p-8">
+            <div class="w-20 h-20 mx-auto mb-4 rounded-full flex items-center justify-center text-3xl" id="quizResultIcon"></div>
+            <h3 class="font-display font-bold text-2xl mb-2" id="quizResultTitle"></h3>
+            <p class="text-gray-500 mb-1" id="quizResultScore"></p>
+            <p class="text-sm text-primary font-semibold mb-6" id="quizResultXP"></p>
+            <button onclick="resetQuiz()" class="px-6 py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition-colors text-sm">
+              Try Again
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== SETTINGS VIEW ===== -->
+      <div id="settingsView" class="view">
+        <h2 class="font-display font-bold text-2xl mb-2">Settings</h2>
+        <p class="text-sm text-gray-500 mb-6">Customize your ReviseSmart experience.</p>
+
+        <div class="space-y-6 max-w-2xl">
+          <!-- Profile -->
+          <div class="bg-white rounded-card shadow-sm border border-gray-100 p-6">
+            <h3 class="font-display font-bold text-base mb-4">Profile</h3>
+            <div class="flex items-center gap-4 mb-5">
+              <div class="w-14 h-14 rounded-full bg-gradient-to-br from-primary to-primary-light flex items-center justify-center text-white font-bold text-xl">A</div>
+              <div>
+                <p class="font-semibold">Alex Johnson</p>
+                <p class="text-sm text-gray-400">alex@student.com</p>
+              </div>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1.5">Display Name</label>
+                <input type="text" value="Alex Johnson" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+                <input type="email" value="alex@student.com" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+              </div>
+            </div>
+          </div>
+
+          <!-- Study Preferences -->
+          <div class="bg-white rounded-card shadow-sm border border-gray-100 p-6">
+            <h3 class="font-display font-bold text-base mb-4">Study Preferences</h3>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1.5">Daily Study Goal</label>
+                <select class="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+                  <option>30 minutes</option>
+                  <option selected>1 hour</option>
+                  <option>2 hours</option>
+                  <option>3 hours</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1.5">Preferred Study Time</label>
+                <select class="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
+                  <option>Morning (6–10 AM)</option>
+                  <option selected>Afternoon (12–4 PM)</option>
+                  <option>Evening (6–10 PM)</option>
+                  <option>Night (10 PM+)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Notifications -->
+          <div class="bg-white rounded-card shadow-sm border border-gray-100 p-6">
+            <h3 class="font-display font-bold text-base mb-4">Notifications</h3>
+            <div class="space-y-4">
+              <label class="flex items-center justify-between cursor-pointer">
+                <div><p class="text-sm font-medium">Revision Reminders</p><p class="text-xs text-gray-400">Get notified when it's time to revise</p></div>
+                <div class="relative"><input type="checkbox" checked class="sr-only peer"><div class="w-11 h-6 bg-gray-200 rounded-full peer-checked:bg-primary transition-colors"></div><div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm peer-checked:translate-x-5 transition-transform"></div></div>
+              </label>
+              <label class="flex items-center justify-between cursor-pointer">
+                <div><p class="text-sm font-medium">Streak Alerts</p><p class="text-xs text-gray-400">Warn before losing your streak</p></div>
+                <div class="relative"><input type="checkbox" checked class="sr-only peer"><div class="w-11 h-6 bg-gray-200 rounded-full peer-checked:bg-primary transition-colors"></div><div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm peer-checked:translate-x-5 transition-transform"></div></div>
+              </label>
+              <label class="flex items-center justify-between cursor-pointer">
+                <div><p class="text-sm font-medium">Deadline Warnings</p><p class="text-xs text-gray-400">Alerts when deadlines are approaching</p></div>
+                <div class="relative"><input type="checkbox" checked class="sr-only peer"><div class="w-11 h-6 bg-gray-200 rounded-full peer-checked:bg-primary transition-colors"></div><div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm peer-checked:translate-x-5 transition-transform"></div></div>
+              </label>
+              <label class="flex items-center justify-between cursor-pointer">
+                <div><p class="text-sm font-medium">Smart Suggestions</p><p class="text-xs text-gray-400">AI-driven revision recommendations</p></div>
+                <div class="relative"><input type="checkbox" checked class="sr-only peer"><div class="w-11 h-6 bg-gray-200 rounded-full peer-checked:bg-primary transition-colors"></div><div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm peer-checked:translate-x-5 transition-transform"></div></div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Save -->
+          <button onclick="showToast('Settings saved successfully!', 'success')" class="px-6 py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition-colors shadow-md shadow-primary/20 text-sm">
+            Save Changes
+          </button>
+
+          <!-- Danger Zone -->
+          <div class="bg-white rounded-card shadow-sm border border-red-100 p-6">
+            <h3 class="font-display font-bold text-base mb-2 text-danger">Danger Zone</h3>
+            <p class="text-sm text-gray-400 mb-4">These actions cannot be undone.</p>
+            <button onclick="showToast('This is a demo — no data was deleted.', 'info')" class="px-4 py-2 bg-red-50 text-danger font-medium rounded-xl border border-red-200 hover:bg-red-100 transition-colors text-sm">
+              Delete All Data
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<!-- ========== NOTIFICATION BUBBLE ========== -->
+<div id="notifBubble" class="hidden fixed bottom-6 right-6 z-50">
+  <button onclick="toggleNotifPanel()" class="w-14 h-14 bg-primary rounded-full shadow-lg shadow-primary/30 flex items-center justify-center text-white text-xl notif-pulse hover:scale-105 transition-transform" aria-label="Open notifications">
+    <i class="fa-solid fa-comment-dots"></i>
+  </button>
+</div>
+
+<!-- ========== NOTIFICATION PANEL ========== -->
+<div id="notifPanel" class="fixed bottom-24 right-6 z-50 w-80 bg-white rounded-card shadow-lg border border-gray-100 overflow-hidden">
+  <div class="bg-primary px-4 py-3 flex items-center justify-between">
+    <p class="text-white font-semibold text-sm">Reminders</p>
+    <button onclick="toggleNotifPanel()" class="text-white/70 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+  <div id="notifList" class="max-h-72 overflow-y-auto"></div>
+</div>
+
+<!-- ========== TOAST CONTAINER ========== -->
+<div id="toastContainer" class="fixed top-4 right-4 z-[100] space-y-3 pointer-events-none"></div>
+
+<script>
+// ========================================
+// DATA & STATE
+// ========================================
+const state = {
+  user: { name: 'Alex', email: 'alex@student.com', xp: 2450, level: 8, streak: 12 },
+  currentView: 'dashboard',
+  sidebarOpen: false,
+  notifOpen: false,
+  fcSubject: 'Chemistry',
+  fcIndex: 0,
+  fcFlipped: false,
+  quizSubject: null,
+  quizIndex: 0,
+  quizScore: 0,
+  quizAnswered: false,
+  scheduleData: null,
+  calMonth: new Date().getMonth(),
+  calYear: new Date().getFullYear(),
+  tasksDone: new Set(),
+};
+
+const subjects = [
+  { name: 'Chemistry', progress: 72, color: '#4F46E5', examDate: '2025-02-15', difficulty: 'hard', icon: 'fa-flask' },
+  { name: 'Mathematics', progress: 58, color: '#22C55E', examDate: '2025-02-20', difficulty: 'medium', icon: 'fa-calculator' },
+  { name: 'Physics', progress: 85, color: '#F59E0B', examDate: '2025-03-01', difficulty: 'hard', icon: 'fa-atom' },
+  { name: 'Biology', progress: 40, color: '#EC4899', examDate: '2025-03-10', difficulty: 'easy', icon: 'fa-dna' },
+];
+
+const todayTasks = [
+  { id: 1, text: 'Review Organic Chemistry — Alcohols', subject: 'Chemistry', done: false },
+  { id: 2, text: 'Practice Integration by Parts', subject: 'Mathematics', done: false },
+  { id: 3, text: 'Solve 10 Wave Mechanics problems', subject: 'Physics', done: false },
+  { id: 4, text: 'Read Chapter 8 — Genetics', subject: 'Biology', done: false },
+  { id: 5, text: 'Flashcard session — Chemistry', subject: 'Chemistry', done: false },
+];
+
+const badges = [
+  { name: 'First Steps', desc: 'Complete first revision', icon: 'fa-shoe-prints', color: '#4F46E5', earned: true },
+  { name: 'Streak Master', desc: '7-day study streak', icon: 'fa-fire', color: '#F59E0B', earned: true },
+  { name: 'Quiz Whiz', desc: 'Score 100% on a quiz', icon: 'fa-crown', color: '#EC4899', earned: true },
+  { name: 'Flashcard Pro', desc: 'Review 50 flashcards', icon: 'fa-clone', color: '#8B5CF6', earned: true },
+  { name: 'Early Bird', desc: 'Study before 8 AM', icon: 'fa-sun', color: '#F97316', earned: false },
+  { name: 'Night Owl', desc: 'Study after 10 PM', icon: 'fa-moon', color: '#6366F1', earned: false },
+  { name: 'Perfectionist', desc: '100% in any subject', icon: 'fa-star', color: '#22C55E', earned: false },
+  { name: 'Marathon', desc: '30-day streak', icon: 'fa-trophy', color: '#EAB308', earned: false },
+];
+
+const flashcards = {
+  Chemistry: [
+    { term: 'Electrophilic Substitution', def: 'A reaction where an electrophile replaces a hydrogen atom on an aromatic ring.' },
+    { term: 'Le Chatelier\'s Principle', def: 'If a system at equilibrium is disturbed, it shifts to counteract the change.' },
+    { term: 'Oxidation Number', def: 'The charge an atom would have if all bonds were completely ionic.' },
+    { term: 'Catalyst', def: 'A substance that increases reaction rate without being consumed.' },
+    { term: 'Enthalpy of Fusion', def: 'The heat energy required to change 1 mole of solid into liquid at its melting point.' },
+    { term: 'Buffer Solution', def: 'A solution that resists changes in pH when small amounts of acid or base are added.' },
+  ],
+  Mathematics: [
+    { term: 'Integration by Parts', def: 'A technique using the formula: ∫u dv = uv − ∫v du' },
+    { term: 'Eigenvalue', def: 'A scalar λ such that Av = λv for some non-zero vector v.' },
+    { term: 'Maclaurin Series', def: 'A Taylor series expansion of a function about 0: f(x) = Σ f⁽ⁿ⁾(0)xⁿ/n!' },
+    { term: 'L\'Hôpital\'s Rule', def: 'If lim f/g gives 0/0 or ∞/∞, then lim f/g = lim f\'/g\'.' },
+    { term: 'Convex Function', def: 'A function where the line segment between any two points on the graph lies above or on the graph.' },
+    { term: 'Cramer\'s Rule', def: 'A method for solving systems of linear equations using determinants.' },
+  ],
+  Physics: [
+    { term: 'Wave-Particle Duality', def: 'The concept that all matter and energy exhibits both wave and particle properties.' },
+    { term: 'Heisenberg Uncertainty', def: 'You cannot simultaneously know the exact position and momentum of a particle.' },
+    { term: 'Electromagnetic Induction', def: 'Generation of an EMF by changing magnetic flux through a circuit.' },
+    { term: 'Escape Velocity', def: 'The minimum speed needed for an object to break free from a planet\'s gravitational pull.' },
+    { term: 'Doppler Effect', def: 'The change in frequency of a wave relative to an observer moving relative to the source.' },
+    { term: 'Entropy', def: 'A measure of disorder or randomness in a thermodynamic system.' },
+  ],
+  Biology: [
+    { term: 'Mitochondria', def: 'The powerhouse of the cell — site of aerobic respiration and ATP production.' },
+    { term: 'Photosynthesis', def: 'The process by which plants convert CO₂ and water into glucose using sunlight.' },
+    { term: 'DNA Replication', def: 'The process of duplicating DNA before cell division, semi-conservative.' },
+    { term: 'Natural Selection', def: 'The mechanism of evolution where organisms with favorable traits survive and reproduce.' },
+    { term: 'Osmosis', def: 'The movement of water across a semi-permeable membrane from low to high solute concentration.' },
+    { term: 'Krebs Cycle', def: 'A series of reactions in the mitochondrial matrix that oxidize acetyl-CoA to CO₂.' },
+  ],
+};
+
+const quizQuestions = {
+  Chemistry: [
+    { q: 'What is the pH of a neutral solution at 25°C?', opts: ['0', '7', '14', '1'], correct: 1 },
+    { q: 'Which element has the atomic number 6?', opts: ['Nitrogen', 'Oxygen', 'Carbon', 'Boron'], correct: 2 },
+    { q: 'What type of bond involves sharing of electrons?', opts: ['Ionic', 'Covalent', 'Metallic', 'Hydrogen'], correct: 1 },
+    { q: 'What is the formula for sulfuric acid?', opts: ['HCl', 'HNO₃', 'H₂SO₄', 'H₃PO₄'], correct: 2 },
+    { q: 'Which gas is evolved when a metal reacts with acid?', opts: ['Oxygen', 'Carbon dioxide', 'Hydrogen', 'Nitrogen'], correct: 2 },
+  ],
+  Mathematics: [
+    { q: 'What is the derivative of x²?', opts: ['x', '2x', 'x²', '2x²'], correct: 1 },
+    { q: 'What is ∫sin(x)dx?', opts: ['-cos(x) + C', 'cos(x) + C', 'sin(x) + C', '-sin(x) + C'], correct: 0 },
+    { q: 'What is the value of log₁₀(1000)?', opts: ['2', '3', '4', '10'], correct: 1 },
+    { q: 'The determinant of a 2x2 identity matrix is:', opts: ['0', '1', '2', '-1'], correct: 1 },
+    { q: 'What is lim(x→0) sin(x)/x?', opts: ['0', '∞', '1', 'undefined'], correct: 2 },
+  ],
+  Physics: [
+    { q: 'What is Newton\'s second law?', opts: ['F = ma', 'E = mc²', 'F = mv', 'P = mv'], correct: 0 },
+    { q: 'The SI unit of electric current is:', opts: ['Volt', 'Ohm', 'Ampere', 'Watt'], correct: 2 },
+    { q: 'Speed of light in vacuum is approximately:', opts: ['3 × 10⁶ m/s', '3 × 10⁸ m/s', '3 × 10¹⁰ m/s', '3 × 10⁴ m/s'], correct: 1 },
+    { q: 'What is the unit of frequency?', opts: ['Pascal', 'Hertz', 'Newton', 'Joule'], correct: 1 },
+    { q: 'Which law states that energy cannot be created or destroyed?', opts: ['Newton\'s 1st Law', 'Conservation of Energy', 'Ohm\'s Law', 'Boyle\'s Law'], correct: 1 },
+  ],
+  Biology: [
+    { q: 'What is the powerhouse of the cell?', opts: ['Nucleus', 'Ribosome', 'Mitochondria', 'Golgi body'], correct: 2 },
+    { q: 'DNA stands for:', opts: ['Deoxyribonucleic Acid', 'Dinitrogen Acid', 'Deoxyribose Nucleic Atom', 'Dynamic Nuclear Acid'], correct: 0 },
+    { q: 'Which blood type is the universal donor?', opts: ['A', 'B', 'AB', 'O'], correct: 3 },
+    { q: 'How many chromosomes do humans have?', opts: ['23', '44', '46', '48'], correct: 2 },
+    { q: 'Photosynthesis occurs in which organelle?', opts: ['Mitochondria', 'Chloroplast', 'Nucleus', 'Vacuole'], correct: 1 },
+  ],
+};
+
+const notifications = [
+  { text: 'Time to revise Chemistry! Your recall session is due.', time: '2 min ago', icon: 'fa-flask', color: '#4F46E5' },
+  { text: 'Great streak! 12 days and counting.', time: '1 hour ago', icon: 'fa-fire', color: '#F59E0B' },
+  { text: 'Physics "Waves" topic needs review today.', time: '3 hours ago', icon: 'fa-atom', color: '#F59E0B' },
+  { text: 'Math exam in 5 days — increase practice!', time: '5 hours ago', icon: 'fa-clock', color: '#EF4444' },
+  { text: 'You earned 50 XP from yesterday\'s quiz.', time: 'Yesterday', icon: 'fa-star', color: '#22C55E' },
+];
+
+// ========================================
+// UTILITY FUNCTIONS
+// ========================================
+function formatDate(d) {
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function daysUntil(dateStr) {
+  const now = new Date(); now.setHours(0,0,0,0);
+  const target = new Date(dateStr); target.setHours(0,0,0,0);
+  return Math.ceil((target - now) / (1000*60*60*24));
+}
+
+function addDays(date, n) {
+  const d = new Date(date);
+  d.setDate(d.getDate() + n);
+  return d;
+}
+
+function getSubjectColor(name) {
+  const s = subjects.find(s => s.name === name);
+  return s ? s.color : '#4F46E5';
+}
+
+function getSubjectIcon(name) {
+  const s = subjects.find(s => s.name === name);
+  return s ? s.icon : 'fa-book';
+}
+
+// ========================================
+// TOAST SYSTEM
+// ========================================
+function showToast(msg, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  const colors = {
+    success: 'bg-green-600',
+    error: 'bg-red-600',
+    info: 'bg-primary',
+    warning: 'bg-amber-500',
+  };
+  const icons = {
+    success: 'fa-check-circle',
+    error: 'fa-exclamation-circle',
+    info: 'fa-info-circle',
+    warning: 'fa-exclamation-triangle',
+  };
+  const toast = document.createElement('div');
+  toast.className = `toast pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl text-white text-sm font-medium shadow-lg ${colors[type]}`;
+  toast.innerHTML = `<i class="fa-solid ${icons[type]}"></i><span>${msg}</span>`;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.classList.add('removing');
+    setTimeout(() => toast.remove(), 300);
+  }, 3500);
+}
+
+// ========================================
+// AUTH
+// ========================================
+function switchAuthTab(tab) {
+  const loginTab = document.getElementById('loginTab');
+  const signupTab = document.getElementById('signupTab');
+  const loginForm = document.getElementById('loginForm');
+  const signupForm = document.getElementById('signupForm');
+  if (tab === 'login') {
+    loginTab.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg bg-white shadow-sm text-primary transition-all';
+    signupTab.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg text-gray-500 transition-all hover:text-gray-700';
+    loginForm.classList.remove('hidden');
+    signupForm.classList.add('hidden');
+  } else {
+    signupTab.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg bg-white shadow-sm text-primary transition-all';
+    loginTab.className = 'flex-1 py-2.5 text-sm font-semibold rounded-lg text-gray-500 transition-all hover:text-gray-700';
+    signupForm.classList.remove('hidden');
+    loginForm.classList.add('hidden');
+  }
+}
+
+function handleAuth(e) {
+  e.preventDefault();
+  document.getElementById('authScreen').style.opacity = '0';
+  document.getElementById('authScreen').style.transition = 'opacity 0.4s ease';
+  setTimeout(() => {
+    document.getElementById('authScreen').classList.add('hidden');
+    document.getElementById('appContainer').classList.remove('hidden');
+    document.getElementById('notifBubble').classList.remove('hidden');
+    initApp();
+    showToast('Welcome back, Alex!', 'success');
+  }, 400);
+}
+
+// ========================================
+// NAVIGATION
+// ========================================
+function navigate(view) {
+  state.currentView = view;
+  // Update nav items
+  document.querySelectorAll('.nav-item').forEach(item => {
+    if (item.dataset.nav === view) {
+      item.className = 'nav-item active w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-all text-primary bg-primary/5';
+    } else {
+      item.className = 'nav-item w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-all text-gray-600 hover:bg-gray-50';
+    }
+  });
+  // Switch views
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  const target = document.getElementById(view + 'View');
+  if (target) target.classList.add('active');
+  // Close sidebar on mobile
+  if (state.sidebarOpen) toggleSidebar();
+  // Initialize view-specific content
+  if (view === 'progress') initProgressCharts();
+  if (view === 'flashcards') initFlashcards();
+  if (view === 'quiz') initQuizView();
+  // Scroll to top
+  window.scrollTo(0, 0);
+}
+
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebarOverlay');
+  state.sidebarOpen = !state.sidebarOpen;
+  if (state.sidebarOpen) {
+    sidebar.classList.remove('-translate-x-full');
+    overlay.classList.remove('hidden');
+  } else {
+    sidebar.classList.add('-translate-x-full');
+    overlay.classList.add('hidden');
+  }
+}
+
+// ========================================
+// NOTIFICATIONS
+// ========================================
+function toggleNotifPanel() {
+  state.notifOpen = !state.notifOpen;
+  document.getElementById('notifPanel').classList.toggle('open', state.notifOpen);
+}
+
+function renderNotifications() {
+  const list = document.getElementById('notifList');
+  list.innerHTML = notifications.map(n => `
+    <div class="flex items-start gap-3 px-4 py-3 hover:bg-gray-50 transition-colors border-b border-gray-50 last:border-0">
+      <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5" style="background:${n.color}15">
+        <i class="fa-solid ${n.icon} text-xs" style="color:${n.color}"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm text-gray-700 leading-snug">${n.text}</p>
+        <p class="text-xs text-gray-400 mt-1">${n.time}</p>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ========================================
+// DASHBOARD
+// ========================================
+function renderDashboard() {
+  // Date
+  const now = new Date();
+  document.getElementById('topDate').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  // Stats
+  const totalTasks = todayTasks.length;
+  const doneTasks = state.tasksDone.size;
+  document.getElementById('statsRow').innerHTML = `
+    <div class="bg-white rounded-card shadow-sm border border-gray-100 p-4 hover-lift">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center"><i class="fa-solid fa-star text-primary"></i></div>
+        <div><p class="text-2xl font-display font-bold">${state.user.xp.toLocaleString()}</p><p class="text-xs text-gray-400">Total XP</p></div>
+      </div>
+      <div class="mt-3 h-1.5 bg-gray-100 rounded-full overflow-hidden"><div class="h-full bg-primary rounded-full progress-fill" style="width:${(state.user.xp % 500) / 5}%"></div></div>
+      <p class="text-xs text-gray-400 mt-1">${500 - (state.user.xp % 500)} XP to Level ${state.user.level + 1}</p>
+    </div>
+    <div class="bg-white rounded-card shadow-sm border border-gray-100 p-4 hover-lift">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center"><i class="fa-solid fa-fire text-warning streak-fire"></i></div>
+        <div><p class="text-2xl font-display font-bold">${state.user.streak}</p><p class="text-xs text-gray-400">Day Streak</p></div>
+      </div>
+    </div>
+    <div class="bg-white rounded-card shadow-sm border border-gray-100 p-4 hover-lift">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center"><i class="fa-solid fa-book text-accent"></i></div>
+        <div><p class="text-2xl font-display font-bold">${subjects.length}</p><p class="text-xs text-gray-400">Subjects</p></div>
+      </div>
+    </div>
+    <div class="bg-white rounded-card shadow-sm border border-gray-100 p-4 hover-lift">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center"><i class="fa-solid fa-check-double text-blue-500"></i></div>
+        <div><p class="text-2xl font-display font-bold">${doneTasks}/${totalTasks}</p><p class="text-xs text-gray-400">Tasks Done</p></div>
+      </div>
+    </div>
+  `;
+
+  // Smart Suggestion
+  const suggestions = [
+    'You are likely to forget Organic Chemistry concepts. Revise now to strengthen retention!',
+    'Biology is only 40% complete with 45 days remaining. Consider increasing daily sessions.',
+    'Physics is ahead of schedule at 85%. Great work — maintain consistency!',
+  ];
+  document.getElementById('smartSuggestionText').textContent = suggestions[Math.floor(now.getMinutes() / 20) % suggestions.length];
+
+  // Tasks
+  document.getElementById('taskCounter').textContent = `${doneTasks}/${totalTasks} done`;
+  document.getElementById('tasksList').innerHTML = todayTasks.map(t => {
+    const isDone = state.tasksDone.has(t.id);
+    const color = getSubjectColor(t.subject);
+    return `
+      <label class="flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition-colors cursor-pointer group">
+        <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTask(${t.id})" class="w-5 h-5 rounded-md border-gray-300 text-primary focus:ring-primary shrink-0">
+        <div class="w-2 h-2 rounded-full shrink-0" style="background:${color}"></div>
+        <span class="text-sm ${isDone ? 'line-through text-gray-400' : 'text-gray-700'} flex-1">${t.text}</span>
+        <span class="text-xs text-gray-400 shrink-0">${t.subject}</span>
+      </label>
+    `;
+  }).join('');
+
+  // Mini deadlines
+  document.getElementById('deadlinesMini').innerHTML = subjects
+    .map(s => {
+      const days = daysUntil(s.examDate);
+      const urgency = days <= 7 ? 'danger' : days <= 21 ? 'warning' : 'accent';
+      const urgencyBg = days <= 7 ? 'bg-red-50 text-danger' : days <= 21 ? 'bg-yellow-50 text-warning' : 'bg-green-50 text-accent';
+      return `
+        <div class="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 transition-colors">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:${s.color}15">
+            <i class="fa-solid ${s.icon} text-xs" style="color:${s.color}"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-medium truncate">${s.name}</p>
+            <p class="text-xs text-gray-400">${formatDate(new Date(s.examDate))}</p>
+          </div>
+          <span class="text-xs font-semibold px-2 py-1 rounded-full ${urgencyBg}">${days > 0 ? days + 'd' : 'Today'}</span>
+        </div>
+      `;
+    }).join('');
+
+  // Badges
+  document.getElementById('badgesRow').innerHTML = badges.map(b => `
+    <div class="flex items-center gap-2 px-3 py-2 rounded-xl border ${b.earned ? 'border-gray-100 bg-white' : 'border-gray-100 bg-gray-50'} ${b.earned ? 'badge-earned' : 'badge-locked'}" title="${b.desc}">
+      <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:${b.color}15">
+        <i class="fa-solid ${b.icon} text-sm" style="color:${b.color}"></i>
+      </div>
+      <div>
+        <p class="text-xs font-semibold">${b.name}</p>
+        <p class="text-[10px] text-gray-400">${b.desc}</p>
+      </div>
+    </div>
+  `).join('');
+
+  // Weekly chart
+  initWeeklyChart();
+}
+
+function toggleTask(id) {
+  if (state.tasksDone.has(id)) {
+    state.tasksDone.delete(id);
+  } else {
+    state.tasksDone.add(id);
+    state.user.xp += 25;
+    document.getElementById('topXP').textContent = state.user.xp.toLocaleString() + ' XP';
+    showToast('+25 XP — Task completed!', 'success');
+  }
+  renderDashboard();
+}
+
+// ========================================
+// CHARTS
+// ========================================
+let weeklyChartInstance = null;
+let consistencyChartInstance = null;
+let completionChartInstance = null;
+
+function initWeeklyChart() {
+  const ctx = document.getElementById('weeklyChart');
+  if (!ctx) return;
+  if (weeklyChartInstance) weeklyChartInstance.destroy();
+  weeklyChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+      datasets: [{
+        data: [65, 45, 80, 55, 90, 30, 70],
+        backgroundColor: '#4F46E5',
+        borderRadius: 8,
+        borderSkipped: false,
+        barThickness: 28,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.raw + ' min' } } },
+      scales: {
+        y: { beginAtZero: true, grid: { color: '#F3F4F6' }, ticks: { font: { size: 11 }, color: '#9CA3AF' } },
+        x: { grid: { display: false }, ticks: { font: { size: 11, weight: 500 }, color: '#6B7280' } }
+      }
+    }
+  });
+}
+
+function initProgressCharts() {
+  // Consistency chart
+  const cCtx = document.getElementById('consistencyChart');
+  if (!cCtx) return;
+  if (consistencyChartInstance) consistencyChartInstance.destroy();
+  const weeks = ['Week 1', 'Week 2', 'Week 3', 'Week 4'];
+  consistencyChartInstance = new Chart(cCtx, {
+    type: 'line',
+    data: {
+      labels: weeks,
+      datasets: [{
+        label: 'Study Minutes',
+        data: [280, 340, 310, 420],
+        borderColor: '#4F46E5',
+        backgroundColor: 'rgba(79,70,229,0.08)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 5,
+        pointBackgroundColor: '#4F46E5',
+        pointBorderColor: '#fff',
+        pointBorderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, grid: { color: '#F3F4F6' }, ticks: { font: { size: 11 }, color: '#9CA3AF' } },
+        x: { grid: { display: false }, ticks: { font: { size: 11 }, color: '#6B7280' } }
+      }
+    }
+  });
+
+  // Completion chart
+  const dCtx = document.getElementById('completionChart');
+  if (!dCtx) return;
+  if (completionChartInstance) completionChartInstance.destroy();
+  const avgProgress = Math.round(subjects.reduce((a, s) => a + s.progress, 0) / subjects.length);
+  completionChartInstance = new Chart(dCtx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Completed', 'Remaining'],
+      datasets: [{
+        data: [avgProgress, 100 - avgProgress],
+        backgroundColor: ['#4F46E5', '#F3F4F6'],
+        borderWidth: 0,
+        cutout: '75%',
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { enabled: false },
+      },
+    },
+    plugins: [{
+      id: 'centerText',
+      beforeDraw(chart) {
+        const { width, height, ctx } = chart;
+        ctx.save();
+        ctx.font = 'bold 28px Space Grotesk';
+        ctx.fillStyle = '#111827';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(avgProgress + '%', width / 2, height / 2 - 8);
+        ctx.font = '12px Plus Jakarta Sans';
+        ctx.fillStyle = '#9CA3AF';
+        ctx.fillText('Average', width / 2, height / 2 + 16);
+        ctx.restore();
+      }
+    }]
+  });
+
+  // Subject progress bars
+  document.getElementById('subjectProgress').innerHTML = subjects.map(s => `
+    <div>
+      <div class="flex items-center justify-between mb-1.5">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid ${s.icon} text-sm" style="color:${s.color}"></i>
+          <span class="text-sm font-medium">${s.name}</span>
+        </div>
+        <span class="text-sm font-semibold" style="color:${s.color}">${s.progress}%</span>
+      </div>
+      <div class="h-2.5 bg-gray-100 rounded-full overflow-hidden">
+        <div class="h-full rounded-full progress-fill" style="width:${s.progress}%;background:${s.color}"></div>
+      </div>
+    </div>
+  `).join('');
+
+  // Streak values
+  document.getElementById('progressStreak').textContent = state.user.streak;
+  document.getElementById('progressXP').textContent = state.user.xp.toLocaleString();
+
+  // Streak calendar (GitHub-style, last 12 weeks)
+  const cal = document.getElementById('streakCalendar');
+  let html = '';
+  for (let w = 0; w < 12; w++) {
+    html += '<div class="flex flex-col gap-1">';
+    for (let d = 0; d < 7; d++) {
+      const idx = w * 7 + d;
+      const intensity = Math.random();
+      let bg = '#F3F4F6';
+      if (intensity > 0.8) bg = '#4F46E5';
+      else if (intensity > 0.6) bg = '#818CF8';
+      else if (intensity > 0.4) bg = '#C7D2FE';
+      else if (intensity > 0.2) bg = '#E0E7FF';
+      html += `<div class="w-4 h-4 rounded-sm" style="background:${bg}" title="Week ${w+1}, Day ${d+1}"></div>`;
+    }
+    html += '</div>';
+  }
+  cal.innerHTML = html;
+}
+
+// ========================================
+// PLANNER
+// ========================================
+function generateSchedule() {
+  const subject = document.getElementById('plannerSubject').value;
+  const examDate = document.getElementById('plannerDate').value;
+  const diff = document.querySelector('input[name="diff"]:checked')?.value || 'medium';
+
+  if (!subject || !examDate) {
+    showToast('Please fill in all fields.', 'warning');
+    return;
+  }
+
+  const exam = new Date(examDate);
+  const today = new Date();
+
+  if (exam <= today) {
+    showToast('Exam date must be in the future.', 'error');
+    return;
+  }
+
+  const totalDays = daysUntil(examDate);
+  const intervals = diff === 'easy' ? [1, 3, 7, 14] : diff === 'medium' ? [1, 2, 5, 10] : [1, 1, 3, 7];
+
+  // Generate multiple cycles if there's enough time
+  const schedule = [];
+  let startDay = 0;
+  let cycle = 1;
+
+  while (startDay + intervals[intervals.length - 1] < totalDays && cycle <= 6) {
+    intervals.forEach((interval, i) => {
+      const dayOffset = startDay + interval;
+      if (dayOffset < totalDays) {
+        const labels = ['Learn', 'Revise', 'Recall', 'Test'];
+        const icons = ['fa-book-open', 'fa-rotate', 'fa-brain', 'fa-clipboard-check'];
+        const colors = ['#4F46E5', '#818CF8', '#F59E0B', '#22C55E'];
+        schedule.push({
+          cycle, label: labels[i], icon: icons[i], color: colors[i],
+          date: addDays(today, dayOffset), dayNum: dayOffset,
+        });
+      }
+    });
+    startDay += intervals[intervals.length - 1] + 2;
+    cycle++;
+  }
+
+  state.scheduleData = schedule;
+  state.calMonth = today.getMonth();
+  state.calYear = today.getFullYear();
+
+  document.getElementById('scheduleOutput').classList.remove('hidden');
+  document.getElementById('scheduleTitle').textContent = `${subject} — ${diff.charAt(0).toUpperCase() + diff.slice(1)} Schedule`;
+
+  renderScheduleList();
+  renderScheduleCalendar();
+  showToast('Schedule generated with spaced repetition!', 'success');
+}
+
+function renderScheduleList() {
+  const list = document.getElementById('scheduleListView');
+  if (!state.scheduleData) return;
+  list.innerHTML = state.scheduleData.map(item => `
+    <div class="bg-white rounded-card shadow-sm border border-gray-100 p-4 flex items-center gap-4 hover-lift">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:${item.color}15">
+        <i class="fa-solid ${item.icon}" style="color:${item.color}"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-semibold">${item.label}</p>
+        <p class="text-xs text-gray-400">Cycle ${item.cycle} — Day ${item.dayNum}</p>
+      </div>
+      <div class="text-right shrink-0">
+        <p class="text-sm font-medium">${formatDate(item.date)}</p>
+        <p class="text-xs text-gray-400">${item.date.toLocaleDateString('en-GB', { weekday: 'short' })}</p>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderScheduleCalendar() {
+  if (!state.scheduleData) return;
+  const grid = document.getElementById('calGrid');
+  const month = state.calMonth;
+  const year = state.calYear;
+  const label = document.getElementById('calMonthLabel');
+  label.textContent = new Date(year, month).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
+  const firstDay = new Date(year, month, 1);
+  let startWeekday = firstDay.getDay() - 1;
+  if (startWeekday < 0) startWeekday = 6;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  // Build schedule date lookup
+  const scheduleDates = {};
+  state.scheduleData.forEach(item => {
+    const key = item.date.toDateString();
+    if (!scheduleDates[key]) scheduleDates[key] = [];
+    scheduleDates[key].push(item);
+  });
+
+  let html = '';
+  // Empty cells for offset
+  for (let i = 0; i < startWeekday; i++) {
+    html += '<div class="h-9"></div>';
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateObj = new Date(year, month, d);
+    const key = dateObj.toDateString();
+    const items = scheduleDates[key];
+    const isToday = dateObj.toDateString() === new Date().toDateString();
+
+    if (items) {
+      const firstItem = items[0];
+      const cls = firstItem.label === 'Test' ? 'cal-highlight-accent' : 'cal-highlight';
+      html += `<div class="h-9 flex items-center justify-center text-sm ${cls} cursor-default" title="${items.map(i => i.label).join(', ')}">${d}</div>`;
+    } else if (isToday) {
+      html += `<div class="h-9 flex items-center justify-center text-sm font-semibold text-primary ring-2 ring-primary/30 rounded-lg">${d}</div>`;
+    } else {
+      html += `<div class="h-9 flex items-center justify-center text-sm text-gray-600 hover:bg-gray-50 rounded-lg cursor-default">${d}</div>`;
+    }
+  }
+  grid.innerHTML = html;
+}
+
+function switchScheduleView(view) {
+  const listBtn = document.getElementById('listViewBtn');
+  const calBtn = document.getElementById('calViewBtn');
+  const listEl = document.getElementById('scheduleListView');
+  const calEl = document.getElementById('scheduleCalView');
+  if (view === 'list') {
+    listBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md bg-white shadow-sm text-primary';
+    calBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md text-gray-500 hover:text-gray-700';
+    listEl.classList.remove('hidden');
+    calEl.classList.add('hidden');
+  } else {
+    calBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md bg-white shadow-sm text-primary';
+    listBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md text-gray-500 hover:text-gray-700';
+    calEl.classList.remove('hidden');
+    listEl.classList.add('hidden');
+    renderScheduleCalendar();
+  }
+}
+
+function changeCalMonth(dir) {
+  state.calMonth += dir;
+  if (state.calMonth > 11) { state.calMonth = 0; state.calYear++; }
+  if (state.calMonth < 0) { state.calMonth = 11; state.calYear--; }
+  renderScheduleCalendar();
+}
+
+// ========================================
+// DEADLINES
+// ========================================
+function renderDeadlines() {
+  const container = document.getElementById('deadlinesFull');
+  container.innerHTML = subjects.map(s => {
+    const days = daysUntil(s.examDate);
+    let statusColor, statusBg, statusText, progressBarColor;
+    if (days <= 0) {
+      statusColor = 'text-danger'; statusBg = 'bg-red-50'; statusText = 'Overdue';
+      progressBarColor = '#EF4444';
+    } else if (days <= 7) {
+      statusColor = 'text-danger'; statusBg = 'bg-red-50'; statusText = 'Urgent';
+      progressBarColor = '#EF4444';
+    } else if (days <= 21) {
+      statusColor = 'text-warning'; statusBg = 'bg-yellow-50'; statusText = 'Approaching';
+      progressBarColor = '#F59E0B';
+    } else if (s.progress >= 100) {
+      statusColor = 'text-accent'; statusBg = 'bg-green-50'; statusText = 'Completed';
+      progressBarColor = '#22C55E';
+    } else {
+      statusColor = 'text-accent'; statusBg = 'bg-green-50'; statusText = 'On Track';
+      progressBarColor = '#22C55E';
+    }
+
+    const maxDays = daysUntil(s.examDate) + (30 - daysUntil(s.examDate));
+    const timeProgress = Math.min(100, Math.max(0, (1 - Math.max(0, days) / 90) * 100));
+
+    return `
+      <div class="bg-white rounded-card shadow-sm border border-gray-100 p-5 hover-lift">
+        <div class="flex items-start justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl flex items-center justify-center" style="background:${s.color}15">
+              <i class="fa-solid ${s.icon}" style="color:${s.color}"></i>
+            </div>
+            <div>
+              <p class="font-semibold">${s.name}</p>
+              <p class="text-xs text-gray-400">${formatDate(new Date(s.examDate))}</p>
+            </div>
+          </div>
+          <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${statusBg} ${statusColor}">${statusText}</span>
+        </div>
+        <div class="flex items-end justify-between mb-2">
+          <span class="text-3xl font-display font-bold ${statusColor}">${days > 0 ? days : 0}</span>
+          <span class="text-xs text-gray-400">days remaining</span>
+        </div>
+        <div class="h-2 bg-gray-100 rounded-full overflow-hidden mb-1">
+          <div class="h-full rounded-full progress-fill" style="width:${s.progress}%;background:${s.color}"></div>
+        </div>
+        <p class="text-xs text-gray-400">${s.progress}% content covered</p>
+      </div>
+    `;
+  }).join('');
+}
+
+// ========================================
+// FLASHCARDS
+// ========================================
+function initFlashcards() {
+  // Subject tabs
+  const tabs = document.getElementById('fcSubjectTabs');
+  tabs.innerHTML = Object.keys(flashcards).map(sub => `
+    <button onclick="switchFcSubject('${sub}')" class="px-4 py-2 text-sm font-medium rounded-xl border transition-all ${state.fcSubject === sub ? 'border-primary bg-primary/5 text-primary' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}">${sub}</button>
+  `).join('');
+
+  state.fcIndex = 0;
+  state.fcFlipped = false;
+  renderFlashcard();
+}
+
+function switchFcSubject(sub) {
+  state.fcSubject = sub;
+  state.fcIndex = 0;
+  state.fcFlipped = false;
+  initFlashcards();
+}
+
+function renderFlashcard() {
+  const cards = flashcards[state.fcSubject];
+  const card = cards[state.fcIndex];
+  document.getElementById('fcFront').textContent = card.term;
+  document.getElementById('fcBack').textContent = card.def;
+  document.getElementById('fcCounter').textContent = `${state.fcIndex + 1} / ${cards.length}`;
+
+  // Reset flip
+  const inner = document.getElementById('fcInner');
+  inner.classList.remove('flipped');
+  state.fcFlipped = false;
+
+  // Status
+  const status = document.getElementById('fcStatus');
+  if (state.fcIndex === 0) {
+    status.textContent = 'New';
+    status.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-blue-50 text-blue-600';
+  } else if (state.fcIndex === cards.length - 1) {
+    status.textContent = 'Last Card';
+    status.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-purple-50 text-purple-600';
+  } else {
+    status.textContent = 'In Progress';
+    status.className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-600';
+  }
+}
+
+function flipCard() {
+  state.fcFlipped = !state.fcFlipped;
+  document.getElementById('fcInner').classList.toggle('flipped', state.fcFlipped);
+}
+
+function rateCard(difficulty) {
+  const cards = flashcards[state.fcSubject];
+  const xpMap = { easy: 10, medium: 20, hard: 30 };
+  state.user.xp += xpMap[difficulty];
+  document.getElementById('topXP').textContent = state.user.xp.toLocaleString() + ' XP';
+
+  // Auto-flip if not flipped
+  if (!state.fcFlipped) flipCard();
+
+  const messages = {
+    easy: 'Marked as Easy — next review in 7 days.',
+    medium: 'Marked as Medium — next review in 3 days.',
+    hard: 'Marked as Hard — reviewing again soon.',
+  };
+  showToast(messages[difficulty], difficulty === 'hard' ? 'warning' : 'success');
+
+  // Move to next after delay
+  setTimeout(() => {
+    if (state.fcIndex < cards.length - 1) {
+      state.fcIndex++;
+      renderFlashcard();
+    } else {
+      showToast('All cards reviewed! Great session.', 'success');
+      state.fcIndex = 0;
+      renderFlashcard();
+    }
+  }, 600);
+}
+
+function nextCard() {
+  const cards = flashcards[state.fcSubject];
+  if (state.fcIndex < cards.length - 1) {
+    state.fcIndex++;
+    renderFlashcard();
+  }
+}
+
+function prevCard() {
+  if (state.fcIndex > 0) {
+    state.fcIndex--;
+    renderFlashcard();
+  }
+}
+
+// ========================================
+// QUIZ
+// ========================================
+function initQuizView() {
+  const btns = document.getElementById('quizSubjectBtns');
+  btns.innerHTML = Object.keys(quizQuestions).map(sub => `
+    <button onclick="selectQuizSubject('${sub}')" class="px-4 py-2 text-sm font-medium rounded-xl border transition-all ${state.quizSubject === sub ? 'border-primary bg-primary/5 text-primary' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}">${sub}</button>
+  `).join('');
+  document.getElementById('startQuizBtn').disabled = !state.quizSubject;
+}
+
+function selectQuizSubject(sub) {
+  state.quizSubject = sub;
+  document.getElementById('startQuizBtn').disabled = false;
+  initQuizView();
+}
+
+function startQuiz() {
+  if (!state.quizSubject) return;
+  state.quizIndex = 0;
+  state.quizScore = 0;
+  state.quizAnswered = false;
+  document.getElementById('quizSetup').classList.add('hidden');
+  document.getElementById('quizActive').classList.remove('hidden');
+  document.getElementById('quizResult').classList.add('hidden');
+  renderQuestion();
+}
+
+function renderQuestion() {
+  const questions = quizQuestions[state.quizSubject];
+  const q = questions[state.quizIndex];
+  const total = questions.length;
+
+  document.getElementById('quizProgress').textContent = `Question ${state.quizIndex + 1} / ${total}`;
+  document.getElementById('quizScore').textContent = `Score: ${state.quizScore}`;
+  document.getElementById('quizBar').style.width = `${((state.quizIndex) / total) * 100}%`;
+  document.getElementById('quizSubjectLabel').textContent = state.quizSubject;
+  document.getElementById('quizQuestion').textContent = q.q;
+  document.getElementById('quizFeedback').classList.add('hidden');
+  document.getElementById('quizNextBtn').classList.add('hidden');
+  state.quizAnswered = false;
+
+  const optsContainer = document.getElementById('quizOptions');
+  optsContainer.innerHTML = q.opts.map((opt, i) => `
+    <div class="quiz-opt border-2 border-gray-200 rounded-xl p-4 flex items-center gap-3" onclick="answerQuiz(${i})" data-idx="${i}">
+      <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-sm font-semibold text-gray-500 shrink-0">${String.fromCharCode(65 + i)}</div>
+      <span class="text-sm font-medium">${opt}</span>
+    </div>
+  `).join('');
+}
+
+function answerQuiz(idx) {
+  if (state.quizAnswered) return;
+  state.quizAnswered = true;
+
+  const questions = quizQuestions[state.quizSubject];
+  const q = questions[state.quizIndex];
+  const opts = document.querySelectorAll('.quiz-opt');
+  const feedback = document.getElementById('quizFeedback');
+
+  opts.forEach(o => o.classList.add('disabled'));
+
+  if (idx === q.correct) {
+    opts[idx].classList.add('correct');
+    state.quizScore += 20;
+    state.user.xp += 50;
+    document.getElementById('topXP').textContent = state.user.xp.toLocaleString() + ' XP';
+    feedback.className = 'mt-4 p-4 rounded-xl text-sm font-medium bg-green-50 text-green-700 border border-green-200';
+    feedback.innerHTML = '<i class="fa-solid fa-check-circle mr-2"></i>Correct! Well done.';
+  } else {
+    opts[idx].classList.add('wrong');
+    opts[q.correct].classList.add('correct');
+    feedback.className = 'mt-4 p-4 rounded-xl text-sm font-medium bg-red-50 text-red-700 border border-red-200';
+    feedback.innerHTML = `<i class="fa-solid fa-times-circle mr-2"></i>Incorrect. The answer is <strong>${q.opts[q.correct]}</strong>.`;
+  }
+  feedback.classList.remove('hidden');
+  document.getElementById('quizScore').textContent = `Score: ${state.quizScore}`;
+
+  // Show next button
+  const nextBtn = document.getElementById('quizNextBtn');
+  nextBtn.classList.remove('hidden');
+  nextBtn.textContent = state.quizIndex < questions.length - 1 ? 'Next Question' : 'See Results';
+}
+
+function nextQuestion() {
+  const questions = quizQuestions[state.quizSubject];
+  if (state.quizIndex < questions.length - 1) {
+    state.quizIndex++;
+    renderQuestion();
+  } else {
+    showQuizResults();
+  }
+}
+
+function showQuizResults() {
+  document.getElementById('quizActive').classList.add('hidden');
+  document.getElementById('quizResult').classList.remove('hidden');
+
+  const total = quizQuestions[state.quizSubject].length * 20;
+  const pct = Math.round((state.quizScore / total) * 100);
+
+  const icon = document.getElementById('quizResultIcon');
+  const title = document.getElementById('quizResultTitle');
+  const score = document.getElementById('quizResultScore');
+  const xp = document.getElementById('quizResultXP');
+
+  if (pct === 100) {
+    icon.className = 'w-20 h-20 mx-auto mb-4 rounded-full flex items-center justify-center text-3xl bg-green-100 text-accent';
+    icon.innerHTML = '<i class="fa-solid fa-crown"></i>';
+    title.textContent = 'Perfect Score!';
+  } else if (pct >= 60) {
+    icon.className = 'w-20 h-20 mx-auto mb-4 rounded-full flex items-center justify-center text-3xl bg-blue-100 text-primary';
+    icon.innerHTML = '<i class="fa-solid fa-thumbs-up"></i>';
+    title.textContent = 'Well Done!';
+  } else {
+    icon.className = 'w-20 h-20 mx-auto mb-4 rounded-full flex items-center justify-center text-3xl bg-orange-100 text-warning';
+    icon.innerHTML = '<i class="fa-solid fa-book-open"></i>';
+    title.textContent = 'Keep Practicing!';
+  }
+
+  score.textContent = `You scored ${state.quizScore} / ${total} (${pct}%)`;
+  xp.textContent = `+${state.quizScore} XP earned`;
+}
+
+function resetQuiz() {
+  document.getElementById('quizResult').classList.add('hidden');
+  document.getElementById('quizSetup').classList.remove('hidden');
+  state.quizSubject = null;
+  initQuizView();
+}
+
+// ========================================
+// SMART NOTIFICATION TIMER
+// ========================================
+function startSmartNotifications() {
+  const messages = [
+    { text: 'Time to revise Chemistry!', icon: 'fa-flask', color: '#4F46E5' },
+    { text: 'Take a quick flashcard break!', icon: 'fa-clone', color: '#8B5CF6' },
+    { text: 'Your Physics recall is due.', icon: 'fa-atom', color: '#F59E0B' },
+    { text: 'Try a quiz to test yourself!', icon: 'fa-brain', color: '#3B82F6' },
+  ];
+  let idx = 0;
+  setInterval(() => {
+    if (document.hidden) return;
+    const m = messages[idx % messages.length];
+    showToast(m.text, 'info');
+    idx++;
+  }, 45000); // Every 45 seconds for demo
+}
+
+// ========================================
+// INITIALIZATION
+// ========================================
+function initApp() {
+  // Set date input min
+  const today = new Date().toISOString().split('T')[0];
+  const dateInput = document.getElementById('plannerDate');
+  if (dateInput) dateInput.min = today;
+
+  renderDashboard();
+  renderDeadlines();
+  renderNotifications();
+  startSmartNotifications();
+
+  // Fix sidebar on desktop
+  if (window.innerWidth >= 768) {
+    document.getElementById('sidebar').classList.remove('-translate-x-full');
+  }
+}
+
+// Handle resize
+window.addEventListener('resize', () => {
+  if (window.innerWidth >= 768) {
+    document.getElementById('sidebar').classList.remove('-translate-x-full');
+    document.getElementById('sidebarOverlay').classList.add('hidden');
+    state.sidebarOpen = false;
+  } else if (!state.sidebarOpen) {
+    document.getElementById('sidebar').classList.add('-translate-x-full');
+  }
+});
+
+// Close notif panel on outside click
+document.addEventListener('click', (e) => {
+  if (state.notifOpen && !e.target.closest('#notifPanel') && !e.target.closest('#notifBubble')) {
+    state.notifOpen = false;
+    document.getElementById('notifPanel').classList.remove('open');
+  }
+});
+
+// Keyboard navigation for flashcards
+document.addEventListener('keydown', (e) => {
+  if (state.currentView !== 'flashcards') return;
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flipCard(); }
+  if (e.key === 'ArrowRight') nextCard();
+  if (e.key === 'ArrowLeft') prevCard();
+});
+</script>
+</body>
+</html>
